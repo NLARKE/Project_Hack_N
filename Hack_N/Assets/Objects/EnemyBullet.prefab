@@ -139,7 +139,7 @@ Rigidbody2D:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2459859642537799952}
-  m_BodyType: 0
+  m_BodyType: 1
   m_Simulated: 1
   m_UseFullKinematicContacts: 0
   m_UseAutoMass: 0
@@ -171,7 +171,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyBullet
   speed: 8
-  liftime: 5
+  lifetime: 3
   hitSparksPrefab: {fileID: 8490483501322295920, guid: 0838faf4f73f71d409d952c98c0db612, type: 3}
 --- !u!96 &5153757414718488881
 TrailRenderer:

@@ -20,9 +20,11 @@ public class PlayerAutoController : MonoBehaviour
 
     [Header("3. Aiming & Target Settings")]
     [SerializeField] private string enemyTag = "Enemy";
-    [SerializeField] private string bossTag = "BlackCore"; // ★ Tag Error မတက်စေရန် BlackCore ဟု အတိအကျ သတ်မှတ်သည်
-    [SerializeField] private float aimSpeed = 20f; // ★ ချိန်ရွယ်မည့် အမြန်နှုန်း (ဂဏန်းကြီးလေ ပိုမြန်လေ ဖြစ်သည်)
+    [SerializeField] private string bossTag = "BlackCore";
+    [SerializeField] private float aimSpeed = 20f;
+    [SerializeField] private float retargetInterval = 0.25f; // ★ Target ပြန်ရှာမည့် ကြားချိန်
     private Transform currentTarget;
+    private float nextTargetTime = 0f;
 
     void Start()
     {
@@ -32,11 +34,17 @@ public class PlayerAutoController : MonoBehaviour
     void Update()
     {
         HandleMovement();
-        UpdateTargeting();
+
+        // ★ Frame တိုင်း မရှာတော့ဘဲ အချိန်ကြားလေးတစ်ခါပဲ ရှာမည်
+        if (Time.time >= nextTargetTime)
+        {
+            nextTargetTime = Time.time + retargetInterval;
+            UpdateTargeting();
+        }
+
         HandleAiming();
     }
 
-    // --- 1. Movement Logic ---
     private void HandleMovement()
     {
         transform.Translate(Vector3.right * moveDirectionX * moveSpeed * Time.deltaTime, Space.World);
@@ -49,13 +57,11 @@ public class PlayerAutoController : MonoBehaviour
         else if (transform.position.y < minY) { moveDirectionY = 1; }
     }
 
-    // --- 2. Targeting Logic ---
     private void UpdateTargeting()
     {
         Transform bestTarget = null;
         float shortestDistance = Mathf.Infinity;
 
-        // Boss ကို ရှာဖွေမည်
         GameObject bossObj = GameObject.FindGameObjectWithTag(bossTag);
         if (bossObj != null)
         {
@@ -67,7 +73,6 @@ public class PlayerAutoController : MonoBehaviour
             }
         }
 
-        // Turret / Enemy များကို ရှာဖွေမည်
         GameObject[] enemies = GameObject.FindGameObjectsWithTag(enemyTag);
         foreach (GameObject enemy in enemies)
         {
@@ -85,7 +90,6 @@ public class PlayerAutoController : MonoBehaviour
         currentTarget = bestTarget;
     }
 
-    // --- 3. Aiming Logic (ပိုမိုမြန်ဆန်ချောမွေ့စေရန် ပြင်ဆင်ထားသည်) ---
     private void HandleAiming()
     {
         if (currentTarget != null)
@@ -93,13 +97,11 @@ public class PlayerAutoController : MonoBehaviour
             Vector2 direction = currentTarget.position - transform.position;
             float targetAngle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg - 90f;
 
-            // မူလထောင့်မှ ပစ်မှတ်ထောင့်သို့ အလွန်မြန်ဆန်စွာ (Aim Speed အလျင်ဖြင့်) လှည့်ပေးခြင်း
             Quaternion targetRotation = Quaternion.Euler(0, 0, targetAngle);
             transform.rotation = Quaternion.RotateTowards(transform.rotation, targetRotation, aimSpeed * Time.deltaTime * 100f);
         }
     }
 
-    // --- 4. Shooting Logic ---
     private void StartShooting()
     {
         if (bulletPrefab != null)
@@ -115,18 +117,11 @@ public class PlayerAutoController : MonoBehaviour
             if (bulletPrefab != null)
             {
                 Transform spawnPoint = firePoint != null ? firePoint : transform;
-                Instantiate(bulletPrefab, spawnPoint.position, spawnPoint.rotation);
+                PoolManager.Spawn(bulletPrefab, spawnPoint.position, spawnPoint.rotation); // ★
             }
             yield return new WaitForSeconds(fireRate);
         }
     }
 
-    // Demo Scene အတွက် God Mode
-    private void OnTriggerEnter2D(Collider2D other)
-    {
-        if (other.CompareTag("EnemyBullet") || other.CompareTag("BlackCore"))
-        {
-            return;
-        }
-    }
+    // ★ God Mode အစစ်ကို PlayerHealth ထဲက "God Mode" checkbox နဲ့ လုပ်ပါ
 }

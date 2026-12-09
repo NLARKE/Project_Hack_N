@@ -1,5 +1,4 @@
 using System.Collections;
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -10,45 +9,45 @@ public class BlackCore : MonoBehaviour
     [SerializeField] private int currentHealth;
 
     [Header("UI - HP Bar Setup")]
-    [SerializeField] private GameObject bossHPBarObject; // HP Bar ၏ Game Object ကို ချိတ်ရန်
-    [SerializeField] private Slider bossHPBarSlider;       // Slider Component
+    [SerializeField] private GameObject bossHPBarObject;
+    [SerializeField] private Slider bossHPBarSlider;
 
     [Header("Movement Settings")]
-    [SerializeField] private float moveSpeed = 1f; // Player ကို လိုက်မည့် အမြန်နှုန်း
+    [SerializeField] private float moveSpeed = 1f;
     private Transform playerTransform;
 
     [Header("Normal Bullet Setup")]
-    [SerializeField] private GameObject normalBulletPrefab; // ပုံမှန်ကျည်ဆန် Prefab
-    [SerializeField] private float normalFireInterval = 1.5f; // ကျည်ဆန်ပစ်မည့် ကြားကာလ (စက္ကန့်)
+    [SerializeField] private GameObject normalBulletPrefab;
+    [SerializeField] private float normalFireInterval = 1.5f;
 
     [Header("Phase 2 Setup (Shield & Laser)")]
-    [SerializeField] private GameObject bossShieldObject; // Black Core ရဲ့ Shield Object
-    [SerializeField] private GameObject overpowerLaserPrefab; // Overpower Laser Prefab
+    [SerializeField] private GameObject bossShieldObject;
+    [SerializeField] private GameObject overpowerLaserPrefab;
     [SerializeField] private Transform firePoint;
-    private bool isPhase2Active = false; // Phase 2 ကို တစ်ကြိမ်သာ လုပ်ဆောင်ရန်
+    private bool isPhase2Active = false;
 
     [Header("UI - Shield HP Bar Setup")]
-    [SerializeField] private GameObject shieldHPBarObject; // Shield Bar ၏ Game Object
-    [SerializeField] private Slider shieldHPBarSlider;       // Shield Slider Component
+    [SerializeField] private GameObject shieldHPBarObject;
+    [SerializeField] private Slider shieldHPBarSlider;
 
     [Header("VFX & Audio Feedback")]
-    [SerializeField] private GameObject explosionVFXPrefab; // Explosion VFX Prefab
-    [SerializeField] private AudioClip explosionSound;       // ပေါက်ကွဲသံ အသံဖိုင်
+    [SerializeField] private GameObject explosionVFXPrefab;
+    [SerializeField] private AudioClip explosionSound;
     private AudioSource audioSource;
 
     [Header("Visual Feedback")]
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private Color hitColor = Color.red;
     private Color originalColor;
-    private Coroutine flashCoroutine; // အရောင်ပြောင်းခြင်းကို သီးသန့်ထိန်းချုပ်ရန်
+    private Coroutine flashCoroutine;
 
     private Collider2D coreCollider;
+    private bool isDead = false;
 
     void Start()
     {
         currentHealth = maxHealth;
 
-        // BlackCore ပေါ်လာသည်နှင့် HP Bar ကို အလိုအလျောက် ပေါ်လာစေမည်
         if (bossHPBarObject != null)
         {
             bossHPBarObject.SetActive(true);
@@ -58,11 +57,20 @@ public class BlackCore : MonoBehaviour
             bossHPBarSlider.gameObject.SetActive(true);
         }
 
-        // HP Bar တန်ဖိုးများကို အစပြုခြင်း
         if (bossHPBarSlider != null)
         {
             bossHPBarSlider.maxValue = maxHealth;
             bossHPBarSlider.value = currentHealth;
+        }
+
+        // ★ Shield HP Bar ကို Phase 2 မတိုင်ခင် သေချာ ဖျောက်ထားမည်
+        if (shieldHPBarObject != null)
+        {
+            shieldHPBarObject.SetActive(false);
+        }
+        else if (shieldHPBarSlider != null)
+        {
+            shieldHPBarSlider.gameObject.SetActive(false);
         }
 
         if (spriteRenderer == null)
@@ -83,17 +91,14 @@ public class BlackCore : MonoBehaviour
             audioSource = gameObject.AddComponent<AudioSource>();
         }
 
-        // ဂိမ်းစစချင်း Shield ကို ပိတ်ထားမည်
         if (bossShieldObject != null) bossShieldObject.SetActive(false);
 
-        // Player ကို ရှာဖွေမည် ("Player" Tag ဖြင့်)
         GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
         if (playerObj != null)
         {
             playerTransform = playerObj.transform;
         }
 
-        // ဂိမ်းစတာနဲ့ သေဆုံးတဲ့အထိ ပုံမှန်ကျည်ဆန်များကို အမြဲတမ်း ပစ်ခတ်နေမည့် Routine ကို စတင်မည်
         if (normalBulletPrefab != null)
         {
             StartCoroutine(FireNormalBulletRoutine());
@@ -102,7 +107,6 @@ public class BlackCore : MonoBehaviour
 
     void Update()
     {
-        // Player ရှိနေမှသာ နှင့် Time.timeScale 0 မဖြစ်မှသာ ဖြည်းဖြည်းချင်း လိုက်မည်
         if (playerTransform != null && Time.timeScale > 0f && currentHealth > 0)
         {
             transform.position = Vector2.MoveTowards(
@@ -115,7 +119,8 @@ public class BlackCore : MonoBehaviour
 
     public void TakeDamage(int damage)
     {
-        // အကယ်၍ Shield ပွင့်နေသေးလျှင် Black Core က Damage လုံးဝ မထိခိုက်စေရန်
+        if (isDead) return; // ★ သေပြီးသားဆိုရင် ထပ်မလုပ်
+
         if (bossShieldObject != null && bossShieldObject.activeSelf)
         {
             Debug.Log("Shield is active! Black Core is protected!");
@@ -125,13 +130,11 @@ public class BlackCore : MonoBehaviour
         currentHealth -= damage;
         Debug.Log($"BlackCore Hit! Remaining HP : {currentHealth} / {maxHealth}");
 
-        // HP Bar ကို အပ်ဒိတ်လုပ်ခြင်း
         if (bossHPBarSlider != null)
         {
             bossHPBarSlider.value = currentHealth;
         }
 
-        // အရောင်ပြောင်းခြင်းကိုသာ သီးသန့် ထိန်းချုပ်မည် (ကျည်ပစ်ခြင်း မရပ်တန့်စေရန်)
         if (spriteRenderer != null)
         {
             if (flashCoroutine != null)
@@ -141,31 +144,28 @@ public class BlackCore : MonoBehaviour
             flashCoroutine = StartCoroutine(FlashHitColor());
         }
 
-        // HP တစ်ဝက် (50%) အောက် ရောက်သွားပြီလား စစ်ဆေးခြင်း
-        if (currentHealth <= maxHealth / 2 && !isPhase2Active)
+        if (currentHealth > 0 && currentHealth <= maxHealth / 2 && !isPhase2Active)
         {
             TriggerPhase2();
         }
 
         if (currentHealth <= 0)
         {
+            isDead = true; // ★ တစ်ကြိမ်သာ သေစေရန်
             StartCoroutine(DestroyCoreWithDelay());
         }
     }
 
-    // Phase 2 သို့ ပြောင်းလဲသည့် လုပ်ဆောင်ချက်
     private void TriggerPhase2()
     {
         isPhase2Active = true;
         Debug.Log("<color=red>WARNING: Black Core entered PHASE 2! Shield & Laser activated!</color>");
 
-        // ၁။ Shield ကို ဖွင့်ပေးမည်
         if (bossShieldObject != null)
         {
             bossShieldObject.SetActive(true);
         }
 
-        // ★ ၂။ Shield HP Bar ကို ပါ တစ်ခါတည်း ဖွင့်ပြပေးမည်
         if (shieldHPBarObject != null)
         {
             shieldHPBarObject.SetActive(true);
@@ -175,11 +175,9 @@ public class BlackCore : MonoBehaviour
             shieldHPBarSlider.gameObject.SetActive(true);
         }
 
-        // ၂။ Overpower Laser ကို စတင်ပစ်ခတ်မည်
         StartCoroutine(FireOverpowerLaserRoutine());
     }
 
-    // ဂိမ်းစစချင်းမှ သေဆုံးသည်အထိ ပုံမှန်ကျည်ဆန်များကို အမြဲတမ်း ပစ်ခတ်နေမည့် Routine
     private IEnumerator FireNormalBulletRoutine()
     {
         while (currentHealth > 0)
@@ -189,15 +187,13 @@ public class BlackCore : MonoBehaviour
                 if (normalBulletPrefab != null)
                 {
                     Transform spawnPoint = firePoint != null ? firePoint : transform;
-                    Instantiate(normalBulletPrefab, spawnPoint.position, spawnPoint.rotation);
-                    Debug.Log("Black Core fired a normal bullet!");
+                    PoolManager.Spawn(normalBulletPrefab, spawnPoint.position, spawnPoint.rotation); // ★
                 }
             }
             yield return new WaitForSeconds(normalFireInterval);
         }
     }
 
-    // Overpower Laser ကို မီးတောက်မှုတ်ထုတ်သလို ဆက်တိုက် မှုတ်ထုတ်မည့် Routine
     private IEnumerator FireOverpowerLaserRoutine()
     {
         while (currentHealth > 0)
@@ -220,7 +216,7 @@ public class BlackCore : MonoBehaviour
                         Quaternion rotation = Quaternion.Euler(0, 0, currentAngle);
 
                         Transform spawnPoint = firePoint != null ? firePoint : transform;
-                        Instantiate(overpowerLaserPrefab, spawnPoint.position, rotation);
+                        PoolManager.Spawn(overpowerLaserPrefab, spawnPoint.position, rotation); // ★
                     }
                 }
 
@@ -228,21 +224,31 @@ public class BlackCore : MonoBehaviour
                 timer += 0.15f;
             }
 
-            Debug.Log("Black Core finished breathing fire/laser!");
-
             yield return new WaitForSeconds(3.0f);
         }
     }
 
-    private System.Collections.IEnumerator FlashHitColor()
+    private IEnumerator FlashHitColor()
     {
         spriteRenderer.color = hitColor;
         yield return new WaitForSeconds(0.1f);
         spriteRenderer.color = originalColor;
     }
 
+    // ★ ကျန်နေတဲ့ ရန်သူကျည်အားလုံး ရှင်းမည် (Win မပေါ်ခင် Player မသေစေရန်)
+    private void ClearEnemyBullets()
+    {
+        GameObject[] bullets = GameObject.FindGameObjectsWithTag("EnemyBullet");
+        foreach (GameObject b in bullets)
+        {
+            PoolManager.Despawn(b);
+        }
+    }
+
     private IEnumerator DestroyCoreWithDelay()
     {
+        ClearEnemyBullets();
+
         if (explosionVFXPrefab != null)
         {
             Instantiate(explosionVFXPrefab, transform.position, Quaternion.identity);
@@ -259,7 +265,6 @@ public class BlackCore : MonoBehaviour
         if (coreCollider != null) coreCollider.enabled = false;
         if (bossShieldObject != null) bossShieldObject.SetActive(false);
 
-        // Boss သေဆုံးပါက HP Bar ကို ဖျောက်ထားမည်
         if (bossHPBarObject != null)
         {
             bossHPBarObject.SetActive(false);
@@ -268,6 +273,8 @@ public class BlackCore : MonoBehaviour
         {
             bossHPBarSlider.gameObject.SetActive(false);
         }
+
+        if (shieldHPBarObject != null) shieldHPBarObject.SetActive(false);
 
         Debug.Log($"Black Core Destroyed! Waiting for Explosion Sound ({soundDuration}s)...");
 

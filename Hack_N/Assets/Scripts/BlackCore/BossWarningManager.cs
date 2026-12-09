@@ -1,14 +1,27 @@
 using System.Collections;
+using TMPro;
 using UnityEngine;
 
 public class BossWarningManager : MonoBehaviour
 {
     [Header("Warning UI Setup")]
-    [SerializeField] private GameObject warningTextObject; // Warning Text GameObject ကို ချိတ်ရန်
-    [SerializeField] private AudioClip warningSound;       // သတိပေးသံ (အသံဖိုင်ရှိလျှင် ထည့်ရန်)
+    [SerializeField] private GameObject warningTextObject;
+    [SerializeField] private AudioClip warningSound;
+
+    [Header("Warning Look")]
+    [TextArea]
+    [SerializeField] private string warningMessage = "> WARNING!\n> BLACK_CORE INCOMING_";
+    [SerializeField] private Color warningColor = new Color(1f, 0.15f, 0.15f);
+    [SerializeField] private float charsPerSecond = 25f;   // စာရိုက်မြန်နှုန်း
+    [SerializeField] private float blinkRate = 6f;         // စက္ကန့်လျှင် မှိတ်တဲ့အကြိမ် (/၂)
+    [SerializeField] private float duration = 4.0f;        // Warning ပေါ်နေမယ့် ကြာချိန်
+
+    [Header("Camera Shake (CameraShake ရှိမှ အလုပ်လုပ်)")]
+    [SerializeField] private float shakeTime = 0.4f;
+    [SerializeField] private float shakePower = 0.15f;
 
     [Header("Audio Cut Settings")]
-    [SerializeField] private float soundDurationLimit = 4.0f; // ★ အသံမည်မျှကြာအောင် (စက္ကန့်) မြည်ပြီးလျှင် ရပ်မည်ကို ဤနေရာတွင် ချိန်နိုင်သည်
+    [SerializeField] private float soundDurationLimit = 4.0f;
 
     private AudioSource audioSource;
 
@@ -20,14 +33,12 @@ public class BossWarningManager : MonoBehaviour
             audioSource = gameObject.AddComponent<AudioSource>();
         }
 
-        // စစချင်းတွင် Warning Text ကို ပိတ်ထားမည်
         if (warningTextObject != null)
         {
             warningTextObject.SetActive(false);
         }
     }
 
-    // Turrets တွေ အကုန်သေဆုံးသွားတဲ့အခါ StageManager သို့မဟုတ် အခြားနေရာမှ ဤ Method ကို လှမ်းခေါ်မည်
     public void TriggerBossWarning(System.Action onWarningFinished)
     {
         StartCoroutine(ShowWarningRoutine(onWarningFinished));
@@ -37,55 +48,90 @@ public class BossWarningManager : MonoBehaviour
     {
         if (warningSound != null && audioSource != null)
         {
-            // အသံကို စတင်ဖွင့်မည်
             audioSource.PlayOneShot(warningSound);
-
-            // ★ အသံကို သတ်မှတ်ထားသော အချိန် (ဥပမာ ၂ စက္ကန့်) ပြီးသည်နှင့် ရပ်ပစ်ရန် Coroutine ကို စတင်မည်
             StartCoroutine(StopSoundAfterDelay(soundDurationLimit));
         }
+
+        TMP_Text tmp = null;
+        CanvasGroup canvasGroup = null;
+        int total = 0;
 
         if (warningTextObject != null)
         {
             warningTextObject.SetActive(true);
+
+            tmp = warningTextObject.GetComponentInChildren<TMP_Text>(true);
+            canvasGroup = warningTextObject.GetComponent<CanvasGroup>();
+            if (canvasGroup == null) canvasGroup = warningTextObject.AddComponent<CanvasGroup>();
+            canvasGroup.alpha = 1f;
+
+            if (tmp != null)
+            {
+                tmp.text = warningMessage;
+                tmp.color = warningColor;
+                tmp.maxVisibleCharacters = 0;
+                tmp.ForceMeshUpdate();
+                total = tmp.textInfo.characterCount;
+            }
         }
 
-        // Warning စာတန်း ပေါ်နေမည့် ကြာချိန် (ဥပမာ ၄ စက္ကန့်)
-        float duration = 4.0f;
-        float timer = 0f;
-
-        CanvasGroup canvasGroup = warningTextObject != null ? warningTextObject.GetComponent<CanvasGroup>() : null;
-        if (canvasGroup == null && warningTextObject != null)
+        if (CameraShake.Instance != null)
         {
-            canvasGroup = warningTextObject.AddComponent<CanvasGroup>();
+            CameraShake.Instance.ShakeNotice(shakeTime, shakePower);
         }
+
+        float typeTime = total / Mathf.Max(1f, charsPerSecond);
+        float timer = 0f;
 
         while (timer < duration)
         {
+            // Warning အတွင်း Player သေသွားရင် Boss မပေါ်စေဘဲ ရပ်မယ်
+            if (StageManager.Instance != null && StageManager.Instance.isGameOver)
+            {
+                HideWarning();
+                yield break;
+            }
+
+            if (tmp != null)
+            {
+                tmp.maxVisibleCharacters = Mathf.Min(total, Mathf.FloorToInt(timer * charsPerSecond));
+            }
+
             if (canvasGroup != null)
             {
-                canvasGroup.alpha = Mathf.PingPong(Time.time * 5f, 1f);
+                if (timer < typeTime)
+                {
+                    canvasGroup.alpha = 1f; // ရိုက်နေတုန်း မမှိတ်ဘူး
+                }
+                else
+                {
+                    canvasGroup.alpha = (Mathf.FloorToInt(timer * blinkRate) % 2 == 0) ? 1f : 0.25f;
+                }
             }
+
             timer += Time.deltaTime;
             yield return null;
         }
 
+        HideWarning();
+        onWarningFinished?.Invoke();
+    }
+
+    private void HideWarning()
+    {
         if (warningTextObject != null)
         {
             warningTextObject.SetActive(false);
         }
-
-        // Warning ပြီးဆုံးမှသာ Boss ပေါ်လာမည်
-        onWarningFinished?.Invoke();
     }
 
-    // ★ သတ်မှတ်ထားသော စက္ကန့်ပြည့်ပါက အသံကို ရပ်တန့်ပေးမည့် Routine
     private IEnumerator StopSoundAfterDelay(float delay)
     {
         yield return new WaitForSeconds(delay);
 
         if (audioSource != null && audioSource.isPlaying)
         {
-            audioSource.Stop(); // အသံကို ချက်ချင်း ရပ်ပစ်မည်
+            audioSource.Stop();
         }
     }
 }
